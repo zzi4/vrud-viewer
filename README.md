@@ -15,23 +15,53 @@
   └────────────────────────────────────────────────────────────────────┘
 ```
 
-## 数据约定 (STD_TRK)
+## 输入文件结构
 
-工具假定输出目录结构如下:
+扫描入口靠 `root.rglob("Tracksfiles")` 找到所有含 `*_STD_TRK.csv` 的目录,所以只要遵循下面两种布局之一,直接把目录路径填进 UI 的"扫描路径"即可识别。**两种模式可以混在同一根目录下并存**。
+
+### 模式 A · 轨迹数据 (STD only)
+
+未做交互/场景提取的纯轨迹数据。每段录制只有一份完整 STD_TRK。
 
 ```
-输出根目录/
+<输出根目录>/
 └── <分组名>/
-    └── <视频名>/
+    └── <视频名>/                                  (recording_dir)
         ├── Tracksfiles/
-        │   ├── <视频名>_STD_TRK.csv
-        │   ├── <视频名>_STD_TRK_META.csv         (可选)
-        │   └── <视频名>_RAW_TRK.json             (可选)
-        └── Video4Visualization/                  (可选,用于视频对照)
+        │   ├── <视频名>_STD_TRK.csv               必需
+        │   ├── <视频名>_STD_TRK_META.csv          可选 · 每条 track 一行的统计
+        │   └── <视频名>_RAW_TRK.json              可选 · 原始未对齐轨迹
+        └── Video4Visualization/                   可选 · 视频对照模式用
             └── <视频名>_STB_ALN.MP4
 ```
 
-`STD_TRK.csv` 至少包含 `id, frame, x, y, heading` 列;典型完整列表:
+### 模式 B · 场景数据 (含 ego.json + events.csv)
+
+由场景提取器(VTTC / criticality)切出来的"每个 ego 一个 scenario"目录。每个 scenario 自带 `ego.json` 标识主车,`events.csv` 给出每帧每 TP 的交互指标,前端用它们做:
+- ego 金色光晕 + ego-frame 锁定视角
+- TP 按 `interaction_type` 上色的光晕 (NEAR_COLLISION / OPPOSING / CROSSING / PET_CROSSING / FOLLOWING / LEADING)
+- 顶部"交互类型"图例
+- 切换字段实时显示每 TP 的 VTTC / criticality / THW / PET / 距离 / 航向差
+
+```
+<输出根目录>/
+└── <视频名>/
+    ├── Video4Visualization/                       可选 · 视频在 recording 级,不在 scenario 级
+    │   └── <视频名>_STB_ALN.MP4
+    └── <视频名>_egoNNNN/                          (recording_dir for the scanner)
+        ├── ego.json                              必需 · scenario 元信息(下方 schema)
+        ├── events.csv                            可选 · 逐帧交互指标(下方 schema)
+        └── Tracksfiles/
+            ├── <视频名>_egoNNNN_STD_TRK.csv      必需
+            ├── <视频名>_egoNNNN_STD_TRK_META.csv 可选
+            └── <视频名>_egoNNNN_RAW_TRK.json     可选
+```
+
+`ego.json` 加载位置 = `Tracksfiles/ego.json`;`events.csv` 加载位置 = scenario 目录下(即 `Tracksfiles/` 的父目录)。任一缺失都不影响 BEV / 视频对照 / 所有编辑功能,只是少了对应的交互可视化层。
+
+### `STD_TRK.csv` 列约定(两种模式共用)
+
+最少需要 `id, frame, x, y, heading` 五列;典型完整 schema:
 
 ```
 id, frame, x, y, width, height, heading,
@@ -47,7 +77,57 @@ dhw, thw, ttc, class
 - `heading` = 罗盘方位角(°),`0 = +y / north`,`90 = +x / east`,顺时针为正
 - `class`: `0=car, 1=truck, 2=bus, 3=pedestrian, 4=bicycle, 5=tricycle, 6=motorcycle`
 
-`meter_per_pixel` 默认按"每个 case 的米/像素"读取;命令行/UI 里也可手动设置。
+### `ego.json` schema(场景模式)
+
+```jsonc
+{
+  "ego_id": 76,                       // 该 scenario 主车在 STD_TRK 中的 id
+  "ego_class_id": 0,
+  "ego_class_name": "car",
+  "tp_ids": [38, 59, 72],             // 与 ego 交互的 target participant id 列表
+  "interaction_start_frame": 282,
+  "interaction_end_frame": 328,
+  "interaction_windows": [            // 可选 · 多窗口时给完整列表;单窗口可省略
+    { "interaction_start_frame": 282, "interaction_end_frame": 328 }
+  ],
+  "severity": "warning",              // 可选 · "warning" / "critical" 等
+  "min_vttc_s": 2.81,                 // 可选 · 整段 scenario 的最小 VTTC
+  "min_criticality_s": 2.81,
+  "interaction_types": ["OPPOSING"],  // 出现过的交互类型集合
+  "vttc_threshold_s": 1.53,           // 可选 · 算 severity 用的阈值
+  "severity_critical_s": 0.7
+}
+```
+
+### `events.csv` schema(场景模式)
+
+逐帧逐 TP 一行(每个 `frame × tp_id` 最多一行;重复行以 criticality 更低 = 更严重者为准)。
+
+```
+frame, ego_id, ego_class, tp_id, tp_class,
+vttc_s, distance_m, rel_speed_mps,
+min_approach_m, min_pred_dist_m, time_to_min_dist_s,
+thw_s, pet_s, heading_diff_deg,
+interaction_type, criticality_s, scenario_id
+```
+
+前端读取的字段(用于 halo 着色 / 强度调制 / 切换标签):
+`vttc_s` `criticality_s` `thw_s` `pet_s` `distance_m` `heading_diff_deg` `interaction_type` `rel_speed_mps` `min_pred_dist_m` `time_to_min_dist_s` `min_approach_m`。
+
+`interaction_type` 取值与前端配色映射:
+
+| 取值 | 含义 | halo 颜色 |
+|---|---|---|
+| `NEAR_COLLISION` | VTTC 低于阈值 | 红 |
+| `OPPOSING` | 迎面(航向差 > 135°) | 蓝紫 |
+| `CROSSING` | 5s 内预测最近距 < 阈值的横穿 | 橙 |
+| `PET_CROSSING` | PET 时差让行 | 品红 |
+| `FOLLOWING` | TP 跟随 ego(自身在前) | 青 |
+| `LEADING` | ego 跟随 TP(自身在后) | 浅绿 |
+
+### `meter_per_pixel`
+
+默认按"每个 case 的米/像素"读取(从 yaml 配置自动推断,需 `VRUD_VIEWER_NDS_ROOT`);任何情况下也可以在 UI 的"米/像素"输入框 / `videoMpp` 标定字段里手动设。
 
 ## 安装
 
