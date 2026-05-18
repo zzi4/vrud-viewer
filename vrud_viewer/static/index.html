@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自然驾驶数据集标准化轨迹纠正平台</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app-layout" id="appLayout">
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="brand-mark">CR</div>
+            <div class="brand-copy">
+                <h2>自然驾驶数据集标准化轨迹纠正平台</h2>
+                <p>选中目标 → 删除 / 裁剪 → 保存替换原文件</p>
+            </div>
+        </div>
+
+        <div class="path-section">
+            <label for="pathInput">扫描路径</label>
+            <div class="input-row">
+                <input type="text" id="pathInput" placeholder="输入包含 Tracksfiles 的根目录...">
+                <button id="scanBtn" class="btn btn-primary">扫描</button>
+            </div>
+            <div class="search-row">
+                <input type="text" id="searchInput" placeholder="搜索 case 名...">
+            </div>
+        </div>
+
+        <div class="scan-status" id="scanStatus"></div>
+        <div class="case-tree" id="caseTree"></div>
+    </aside>
+
+    <main class="main-content">
+        <div class="view-mode-bar">
+            <div class="workspace-title">
+                <button class="panel-toggle-btn" id="toggleSidebarBtn" title="切换文件列表">☰ 文件</button>
+                <span class="view-mode-label">当前 Case</span>
+                <strong id="currentCaseTitle">未选择</strong>
+                <span class="dirty-indicator hidden" id="dirtyIndicator">● 未保存</span>
+                <span class="badge badge-dim" id="backupBadge" hidden>已存在 .bak</span>
+            </div>
+            <div class="view-mode-controls">
+                <button class="panel-toggle-btn" id="viewModeBtn" title="切换 BEV / 视频对照视图">🎬 BEV 视图</button>
+                <button class="panel-toggle-btn" id="renderStyleBtn" title="切换渲染风格（深色/浅色底图）">🎨 风格：深</button>
+                <button class="panel-toggle-btn" id="toggleInspectorBtn" title="切换纠正面板">⚙ 纠正</button>
+            </div>
+        </div>
+
+        <section class="viewport-grid" id="viewportGrid">
+            <section class="viewport-panel map-panel" id="mapPanel">
+                <div class="panel-header">
+                    <h3>地图 + 标准化轨迹</h3>
+                    <span class="badge badge-dim" id="mapStatusBadge">No Map</span>
+                </div>
+                <div class="map-import-bar">
+                    <input type="text" id="mapPathInput" placeholder="可选：手动指定 .xodr 文件或 mapfiles 目录">
+                    <button id="mapLoadBtn" class="btn btn-small">载入地图</button>
+                    <button id="mapClearBtn" class="btn btn-small" disabled>清除地图</button>
+                    <button id="fitMapBtn" class="btn btn-small">适配视图</button>
+                </div>
+                <div class="map-import-bar bg-image-bar">
+                    <input type="text" id="bgImagePathInput" placeholder="服务器底图路径，如 /path/to/aerial.png">
+                    <button id="bgImageLoadBtn" class="btn btn-small">载入底图</button>
+                    <button id="bgImageClearBtn" class="btn btn-small" disabled>清除底图</button>
+                    <label class="inline-input">米/像素 <input type="number" id="bgImageMpp" step="0.001" min="0.0001" value="0.035"></label>
+                    <span class="badge badge-dim" id="bgImageStatus">未导入底图</span>
+                </div>
+                <div class="map-import-bar video-overlay-bar hidden" id="videoOverlayBar">
+                    <input type="text" id="videoOverlayPath" placeholder="可选：手动覆盖视频路径（默认用 case 自带视频）">
+                    <button id="videoOverlayLoadBtn" class="btn btn-small">载入视频</button>
+                    <button id="videoOverlayResetBtn" class="btn btn-small">重置标定</button>
+                    <label class="inline-input">米/像素 <input type="number" id="videoMpp" step="0.001" min="0.0001"></label>
+                    <label class="inline-input">X 偏移 <input type="number" id="videoOffX" step="1" value="0"></label>
+                    <label class="inline-input">Y 偏移 <input type="number" id="videoOffY" step="1" value="0"></label>
+                    <label class="inline-input">缩放 <input type="number" id="videoScaleMul" step="0.01" value="1"></label>
+                    <label class="inline-input">框透明度 <input type="range" id="videoBoxAlpha" min="10" max="100" step="5" value="55"></label>
+                    <label class="toggle" title="Y 轴方向：若框上下颠倒勾掉"><input type="checkbox" id="videoYFlip" checked><span>Y 翻转</span></label>
+                    <span class="badge badge-dim" id="videoOverlayStatus">未载入视频</span>
+                </div>
+                <div class="map-wrapper" id="mapWrapper">
+                    <video id="caseVideo" preload="auto" muted playsinline></video>
+                    <canvas id="mapCanvas"></canvas>
+                    <div class="frame-overlay">
+                        <span id="frameDisplay">-- / --</span>
+                    </div>
+                    <div class="class-legend" id="classLegend"></div>
+                    <div class="class-legend interaction-legend" id="interactionLegend"></div>
+                    <div class="no-media-hint" id="noMapHint">
+                        <p id="noMapHintText">在左侧输入扫描路径并选择一个 case；可点击 “☰ 文件” / “⚙ 纠正” 收起或展开侧栏</p>
+                    </div>
+                    <div class="map-loading-overlay hidden" id="mapLoadingOverlay">
+                        <div class="loading-spinner"></div>
+                        <p id="mapLoadingText">加载中...</p>
+                    </div>
+                </div>
+            </section>
+        </section>
+
+        <div class="controls-bar">
+            <div class="controls-row">
+                <button id="playBtn" class="btn btn-icon" title="播放/暂停">▶</button>
+                <button id="prevFrameBtn" class="btn btn-icon" title="上一帧">◁</button>
+                <button id="nextFrameBtn" class="btn btn-icon" title="下一帧">▷</button>
+                <div class="slider-container">
+                    <input type="range" id="frameSlider" min="0" max="1000" value="0" step="1">
+                </div>
+                <span class="time-display" id="timeDisplay">frame 0 / 0</span>
+                <select id="speedSelect" title="播放速度">
+                    <option value="0.25">0.25x</option>
+                    <option value="0.5">0.5x</option>
+                    <option value="1" selected>1x</option>
+                    <option value="2">2x</option>
+                </select>
+            </div>
+            <div class="display-options-row">
+                <label class="toggle"><input type="checkbox" id="showBgImage" checked><span>底图</span></label>
+                <label class="toggle"><input type="checkbox" id="showMapLanes" checked><span>车道</span></label>
+                <label class="toggle"><input type="checkbox" id="showMapMarkings" checked><span>标线</span></label>
+                <label class="toggle"><input type="checkbox" id="showBbox" checked><span>车体</span></label>
+                <label class="toggle"><input type="checkbox" id="showTrail" checked><span>轨迹尾</span></label>
+                <label class="toggle"><input type="checkbox" id="showLabels" checked><span>ID</span></label>
+                <label class="toggle"><input type="checkbox" id="showSpeed"><span>速度 km/h</span></label>
+                <label class="toggle"><input type="checkbox" id="showLegend" checked><span>类别图例</span></label>
+                <label class="toggle" title="将 ego 锁定在画面中心，并按 ego 朝向旋转世界（仅当存在 ego.json 时生效）"><input type="checkbox" id="egoFrameView"><span>ego 视角</span></label>
+                <label class="toggle" title="在每个交互 TP 旁实时打印一个字段（数据取自 events.csv，仅 vttc 场景）">
+                    <span>TP 标签</span>
+                    <select id="tpLabelField">
+                        <option value="" selected>关闭</option>
+                        <option value="vttc_s">VTTC (s)</option>
+                        <option value="criticality_s">Criticality (s)</option>
+                        <option value="thw_s">THW (s)</option>
+                        <option value="pet_s">PET (s)</option>
+                        <option value="distance_m">距离 (m)</option>
+                        <option value="heading_diff_deg">航向差 (°)</option>
+                    </select>
+                </label>
+                <label class="toggle" title="按交互类型展示彩色光晕图例（NEAR_COLLISION/OPPOSING/CROSSING/PET_CROSSING/FOLLOWING/LEADING）"><input type="checkbox" id="showInteractionLegend" checked><span>交互图例</span></label>
+            </div>
+        </div>
+    </main>
+
+    <aside class="inspector" id="inspector">
+        <section class="inspector-card selection-pinned">
+            <div class="section-head"><h3>选中目标</h3></div>
+            <select id="trackSelector" class="full-select"></select>
+            <div class="selection-info" id="selectionInfo"></div>
+            <div class="summary-grid compact" id="selectedTrackMeta"></div>
+            <div class="action-row">
+                <button class="btn btn-danger" id="opDeleteTrackBtn" disabled>删除该轨迹</button>
+                <button class="btn btn-warn" id="opTrimTrackBtn" disabled>裁剪该轨迹</button>
+                <button class="btn btn-warn" id="opExtendTrackBtn" disabled title="在当前轨迹首/末帧之外采点，自动补全前/后段">补全轨迹</button>
+            </div>
+            <div class="action-row">
+                <button class="btn btn-danger" id="opDeleteSelectedBtn" disabled>批量删除已选 (0)</button>
+                <button class="btn btn-small" id="clearSelectionBtn" disabled>清空选择</button>
+            </div>
+            <div class="form-row">
+                <label>类别
+                    <select id="editClassSelect" disabled>
+                        <option value="">--</option>
+                        <option value="0">0 · car</option>
+                        <option value="1">1 · truck</option>
+                        <option value="2">2 · bus</option>
+                        <option value="3">3 · pedestrian</option>
+                        <option value="4">4 · bicycle</option>
+                        <option value="5">5 · tricycle</option>
+                        <option value="6">6 · motorcycle</option>
+                    </select>
+                </label>
+                <button class="btn btn-warn btn-small" id="opEditClassBtn" disabled>改类别</button>
+            </div>
+            <div class="trim-form hidden" id="trimTrackForm">
+                <p class="form-hint">仅保留指定区间内的帧；前后未选区间将被舍弃。</p>
+                <div class="form-row">
+                    <label>起始帧 <input type="number" id="trimTrackStart" step="1"></label>
+                    <label>结束帧 <input type="number" id="trimTrackEnd" step="1"></label>
+                </div>
+                <div class="form-row">
+                    <button class="btn btn-small" id="trimTrackUseCurrentEndBtn" type="button">结束帧 = 当前帧</button>
+                    <button class="btn btn-small" id="trimTrackUseCurrentStartBtn" type="button">起始帧 = 当前帧</button>
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn-primary btn-small" id="trimTrackConfirmBtn">加入操作</button>
+                    <button class="btn btn-small" id="trimTrackCancelBtn">取消</button>
+                </div>
+            </div>
+        </section>
+
+        <div class="inspector-tabs" id="inspectorTabs">
+            <button class="inspector-tab is-active" data-tab="heading" type="button">Heading 插值</button>
+            <button class="inspector-tab" data-tab="merge" type="button">轨迹连接</button>
+            <button class="inspector-tab" data-tab="create" type="button">新建轨迹</button>
+            <button class="inspector-tab" data-tab="trim-file" type="button">整文件裁剪</button>
+            <button class="inspector-tab" data-tab="xy-bounds" type="button">范围筛除</button>
+            <button class="inspector-tab" data-tab="ops" type="button">批次 <span class="tab-count" id="opTabCount">0</span></button>
+        </div>
+        <div class="inspector-body" id="inspectorBody">
+        <section class="inspector-card is-active" data-panel="heading">
+            <div class="section-head"><h3>Heading 区间插值</h3></div>
+            <p class="form-hint">锚点 = [起始帧] + 中间关键帧 + [结束帧]；每个中间关键帧需要设置真实角度（默认为该帧当前角度，可编辑），相邻锚点之间按最短路径线性插值。只修改 heading。</p>
+            <div class="form-row">
+                <label>起始帧 <input type="number" id="headingStart" step="1">
+                    <span class="frame-heading-hint" id="headingStartHint"></span>
+                </label>
+                <label>结束帧 <input type="number" id="headingEnd" step="1">
+                    <span class="frame-heading-hint" id="headingEndHint"></span>
+                </label>
+            </div>
+            <div class="form-row">
+                <button class="btn btn-small" id="headingUseCurrentStartBtn" type="button">起始帧 = 当前帧</button>
+                <button class="btn btn-small" id="headingUseCurrentEndBtn" type="button">结束帧 = 当前帧</button>
+            </div>
+            <div class="form-row">
+                <label>起始角度 (°)
+                    <input type="number" id="headingStartOverride" step="0.5" placeholder="留空 = 用现值">
+                </label>
+                <label>结束角度 (°)
+                    <input type="number" id="headingEndOverride" step="0.5" placeholder="留空 = 用现值">
+                </label>
+            </div>
+            <div class="form-row">
+                <button class="btn btn-small" id="headingStartOverrideResetBtn" type="button">重置起始角度</button>
+                <button class="btn btn-small" id="headingEndOverrideResetBtn" type="button">重置结束角度</button>
+            </div>
+            <div class="form-row">
+                <label>中间关键帧 <input type="number" id="headingKeyInput" step="1" placeholder="可信帧号"></label>
+                <button class="btn btn-small" id="headingAddKeyBtn" type="button">添加</button>
+                <button class="btn btn-small" id="headingAddCurrentKeyBtn" type="button">+ 当前帧</button>
+            </div>
+            <p class="form-hint">提示：聚焦某关键帧的角度输入框时，地图上会以橙色虚线框实时预览该帧朝向。</p>
+            <div class="key-chip-list" id="headingKeyList"></div>
+            <div class="form-actions">
+                <button class="btn btn-warn btn-small" id="opHeadingInterpBtn" disabled>加入操作</button>
+            </div>
+        </section>
+
+        <section class="inspector-card" data-panel="merge">
+            <div class="section-head"><h3>轨迹连接</h3></div>
+            <p class="form-hint">将"源 ID"的所有帧并入"保留 ID"。两段时间间隔的中间帧自动线性插值（heading 走最短路径），重叠帧以保留 ID 为准；类别取保留 ID 的类别。</p>
+            <div class="form-row">
+                <label>保留 ID（目标）<select id="mergeKeepSelect" class="full-select"></select></label>
+            </div>
+            <div class="form-row">
+                <label>源 ID（被并入）<select id="mergeSourceSelect" class="full-select"></select></label>
+            </div>
+            <div class="form-row">
+                <button class="btn btn-small" id="mergeUseSelectedAsKeepBtn" type="button">保留 ID = 当前选中</button>
+                <button class="btn btn-small" id="mergeUseSelectedAsSourceBtn" type="button">源 ID = 当前选中</button>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-warn btn-small" id="opMergeTracksBtn" disabled>加入操作</button>
+            </div>
+        </section>
+
+        <section class="inspector-card" data-panel="create">
+            <div class="section-head"><h3 id="createTrackTitle">新建轨迹</h3></div>
+            <div class="form-hint extend-banner hidden" id="extendTrackBanner">
+                正在 <strong>补全</strong> 轨迹 <strong id="extendTrackTargetTag">#-</strong>。
+                打的关键点 frame &gt; 末帧 = <em>向后补</em>；&lt; 首帧 = <em>向前补</em>。
+                落在现有 [首帧, 末帧] 内的点会被后端拒绝。
+                <button type="button" class="btn btn-small" id="extendTrackSwitchBtn">切回新建模式</button>
+            </div>
+            <p class="form-hint">选择类别 → 进入采点模式 → 在画面上点起点、若干中间点、终点；每个点用"当前帧"作为时间，相邻点之间所有运动量按线性插值生成。可视化模式与现有视图共用（BEV / 视频对照都可采点）。</p>
+            <div class="form-row">
+                <label>类别
+                    <select id="createTrackClassSelect">
+                        <option value="0">0 · car</option>
+                        <option value="1">1 · truck</option>
+                        <option value="2">2 · bus</option>
+                        <option value="3">3 · pedestrian</option>
+                        <option value="4">4 · bicycle</option>
+                        <option value="5">5 · tricycle</option>
+                        <option value="6">6 · motorcycle</option>
+                    </select>
+                </label>
+                <label title="沿 heading 方向的长度（写入 STD width 列）">长 (m) <input type="number" id="createTrackWidth" step="0.05" min="0.1" value="5.0"></input></label>
+                <label title="垂直 heading 方向的宽度（写入 STD height 列）">宽 (m) <input type="number" id="createTrackHeight" step="0.05" min="0.1" value="1.96"></input></label>
+            </div>
+            <div class="form-row">
+                <button class="btn btn-small" id="createTrackPickBtn" type="button">▶ 进入采点模式</button>
+                <button class="btn btn-small" id="createTrackAddCurrentBtn" type="button" title="在当前帧、当前视图中心加一个点">+ 当前帧此处</button>
+                <button class="btn btn-small" id="createTrackClearBtn" type="button">清空关键点</button>
+            </div>
+            <p class="form-hint">采点模式开启后,画面上单击 = 在当前帧加一个关键点；再次切换关闭后单击恢复为"选中目标"。每个关键点的朝向默认 = 朝向下一关键点的方向,可在下表覆写。</p>
+            <div class="op-list create-track-list" id="createTrackPoints"></div>
+            <div class="form-actions">
+                <button class="btn btn-warn btn-small" id="opCreateTrackBtn" disabled>加入操作（生成轨迹）</button>
+            </div>
+        </section>
+
+        <section class="inspector-card" data-panel="trim-file">
+            <div class="section-head"><h3>整文件裁剪</h3></div>
+            <p class="form-hint">舍弃文件首尾时长，仅保留 [起始帧, 结束帧] 之内的所有轨迹数据。</p>
+            <div class="form-row">
+                <label>起始帧 <input type="number" id="trimFileStart" step="1"></label>
+                <label>结束帧 <input type="number" id="trimFileEnd" step="1"></label>
+            </div>
+            <div class="form-row">
+                <button class="btn btn-small" id="trimFileUseCurrentEndBtn" type="button">结束帧 = 当前帧</button>
+                <button class="btn btn-small" id="trimFileResetBtn" type="button">重置为完整范围</button>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-warn btn-small" id="opTrimFileBtn">加入操作</button>
+            </div>
+        </section>
+
+        <section class="inspector-card" data-panel="xy-bounds">
+            <div class="section-head"><h3>合理坐标范围筛除</h3></div>
+            <p class="form-hint">设定矩形范围 [xMin, xMax] × [yMin, yMax]，确认后筛除所有 (x, y) 在范围外的轨迹行；可只设单边。</p>
+            <div class="form-row">
+                <label>xMin (m) <input type="number" id="xyBoundsXMin" step="0.5" placeholder="留空 = -∞"></label>
+                <label>xMax (m) <input type="number" id="xyBoundsXMax" step="0.5" placeholder="留空 = +∞"></label>
+            </div>
+            <div class="form-row">
+                <label>yMin (m) <input type="number" id="xyBoundsYMin" step="0.5" placeholder="留空 = -∞"></label>
+                <label>yMax (m) <input type="number" id="xyBoundsYMax" step="0.5" placeholder="留空 = +∞"></label>
+            </div>
+            <div class="form-row">
+                <button class="btn btn-small" id="xyBoundsUseViewBtn" type="button">用当前视图</button>
+                <button class="btn btn-small" id="xyBoundsUseDataBtn" type="button">用全轨迹包围盒</button>
+                <button class="btn btn-small" id="xyBoundsResetBtn" type="button">重置</button>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-warn btn-small" id="opTrimXyBoundsBtn">加入操作</button>
+            </div>
+        </section>
+
+        <section class="inspector-card" data-panel="ops">
+            <div class="section-head">
+                <h3>修改批次</h3>
+                <span class="badge badge-dim" id="opCountBadge">0 项</span>
+            </div>
+            <div class="op-list" id="opList"></div>
+            <div class="form-actions">
+                <button class="btn btn-primary" id="previewBtn" disabled>统计剩余</button>
+                <button class="btn btn-success" id="saveBtn" disabled>保存修改并替换原文件</button>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-small" id="clearOpsBtn" disabled>撤销当前批次</button>
+                <button class="btn btn-small btn-danger-outline" id="restoreBackupBtn" disabled>从 .bak 回退磁盘</button>
+            </div>
+            <div class="status-line" id="opStatus"></div>
+        </section>
+        </div>
+    </aside>
+</div>
+<script>
+(function () {
+    const p = new URLSearchParams(location.search);
+    if (!p.has('demo')) return;
+    const ms = parseInt(p.get('gate_ms') || '8000', 10);
+    document.write('<img style="display:none" src="/api/_screenshot_gate?ms=' + ms + '">');
+})();
+</script>
+<script src="/app.js"></script>
+</body>
+</html>
