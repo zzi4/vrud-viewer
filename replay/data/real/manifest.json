@@ -1,0 +1,37 @@
+{
+  "schema": "vrud-preview-index/v1",
+  "examples": [
+    {
+      "id": "site_a",
+      "site": "A",
+      "title": "Synthetic · Residential crossroads",
+      "description": "A car follows a leader through a small crossroads while pedestrians and two-wheelers cross nearby.",
+      "file": "../examples/site_a.json",
+      "kind": "recording"
+    },
+    {
+      "id": "site_b",
+      "site": "B",
+      "title": "Synthetic · Street with a side-road turn",
+      "description": "A car turns out of a side road onto a mixed-traffic street beside cyclists and curbside pedestrians.",
+      "file": "../examples/site_b.json",
+      "kind": "recording"
+    },
+    {
+      "id": "site_c",
+      "site": "C",
+      "title": "Synthetic · Skew junction with a stopped leader",
+      "description": "A car slows behind a stopped car near an oblique junction as a motorcycle and a pedestrian cross.",
+      "file": "../examples/site_c.json",
+      "kind": "recording"
+    },
+    {
+      "id": "site_d",
+      "site": "D",
+      "title": "Synthetic · Wide junction with a service lane",
+      "description": "A car approaches a wide crossing as a bus waits in a service lane and a tricycle enters the junction.",
+      "file": "../examples/site_d.json",
+      "kind": "recording"
+    }
+  ]
+}
