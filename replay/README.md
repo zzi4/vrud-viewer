@@ -44,7 +44,19 @@ vrud-viewer/replay/
 
 启动后 **Recordings** 会自动发现轨迹，无需手工逐段转换。仅有轨迹 ZIP 时可播放轨迹；航拍底图、OpenDRIVE 的网页图层、论文数据和场景筛选分别需要上述对应的辅助文件。仅放置 `.xodr` 不会自动生成网页绘图所需的地图 JSON；请使用数据提供方提供的匹配版本。缺失场景目录时点击 Scenarios 会提示未安装。数据可以从 [VRUD 项目](https://github.com/zzi4/VRUD) 申请。
 
-如果你从数据提供方收到回放辅助包，可在 `replay/` 目录中解压，让包内 `data/` 与上面的目录合并。数据、辅助文件和访问权限应属于同一个发布版本。仓库的 `.gitignore` 已排除这些目录，避免误提交受限数据。
+### 安装四场地地图和航拍底图
+
+将 `VRUD_viewer_maps_backgrounds.zip`、`VRUD_viewer_maps_backgrounds_README.txt` 和 `VRUD_viewer_maps_backgrounds_SHA256SUMS.txt` 放在同一个下载目录。以下命令从仓库根目录执行，请将 `/path/to/download` 替换为实际路径：
+
+```bash
+(cd /path/to/download && sha256sum -c VRUD_viewer_maps_backgrounds_SHA256SUMS.txt)
+unzip /path/to/download/VRUD_viewer_maps_backgrounds.zip -d replay/
+python3 replay/viewer/server.py
+```
+
+压缩包会将四张航拍底图及其配准参数解压至 `replay/data/real/backgrounds/`，将 OpenDRIVE 和对应网页几何解压至 `replay/data/real/maps/`。选择真实记录后，勾选 **Aerial** 和 **OpenDRIVE** 即可显示；无须原开发机器上的本地辅助包。
+
+此包不包含轨迹 ZIP、场景标注或原始视频。场景筛选需要另行提供匹配版本的 `data/scenarios/catalog.json.gz` 与 `events.json.gz`。数据、辅助文件和访问权限应属于同一个发布版本。仓库的 `.gitignore` 已排除这些目录，避免误提交受限数据。
 
 ## 播放与筛选
 

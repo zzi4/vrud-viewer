@@ -34,7 +34,25 @@ python3 -m pip install pyarrow
 mkdir -p replay/data/trajectories
 ```
 
-压缩包保留 `VRUD_trajectories_site_*.zip` 命名后，网页会自动发现记录；也可以把文件解压为 `replay/data/trajectories/A/<录制名>/actors.parquet` 等场地目录。航拍底图、网页地图几何、场景目录和论文数据需要额外放入对应目录。仅有 `.xodr` 文件时，网页不会自动生成地图几何 JSON。
+压缩包保留 `VRUD_trajectories_site_*.zip` 命名后，网页会自动发现记录；也可以把文件解压为 `replay/data/trajectories/A/<录制名>/actors.parquet` 等场地目录。
+
+### 安装 OpenDRIVE 地图和航拍底图
+
+从数据发布包中获取以下三个文件，放在同一个下载目录：
+
+- `VRUD_viewer_maps_backgrounds.zip`：四个场地的底图、配准参数、OpenDRIVE 文件及网页地图几何。
+- `VRUD_viewer_maps_backgrounds_README.txt`：安装说明。
+- `VRUD_viewer_maps_backgrounds_SHA256SUMS.txt`：完整性校验文件。
+
+将下面命令中的 `/path/to/download` 替换为实际下载目录，在仓库根目录执行：
+
+```bash
+(cd /path/to/download && sha256sum -c VRUD_viewer_maps_backgrounds_SHA256SUMS.txt)
+unzip /path/to/download/VRUD_viewer_maps_backgrounds.zip -d replay/
+python3 replay/viewer/server.py
+```
+
+打开网页并选择真实记录，即可使用 **Aerial** 和 **OpenDRIVE** 图层。仅有 `.xodr` 文件时，网页不会自动生成地图几何 JSON。地图与底图包不包含轨迹数据、场景标注或原始视频；场景筛选还需要单独的场景目录。
 
 完整目录结构、辅助文件安装方法和场景统计口径见[回放工具使用说明](replay/README.md)。这些数据目录已加入 `.gitignore`，避免误提交受限数据。
 
