@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VRUD Viewer · Recorded traffic replay</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2028%2028%22%3E%3Cpath%20d%3D%22M4%2021%2013%205h4L8%2021zm10%200L22%207l3%205-5%209z%22%20fill%3D%22%23171a1d%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity">
+      <svg aria-hidden="true" viewBox="0 0 28 28" width="28" height="28"><path d="M4 21 13 5h4L8 21zm10 0L22 7l3 5-5 9z" fill="currentColor"/></svg>
+      <div><strong>VRUD Viewer</strong><span>Trajectory explorer</span></div>
+    </div>
+    <nav aria-label="Workspace">
+      <button id="replay-tab" type="button" aria-controls="replay" aria-pressed="true">Replay</button>
+      <button id="paper-tab" type="button" aria-controls="paper" aria-pressed="false" hidden>Paper data</button>
+    </nav>
+    <button id="open-local" type="button">Open local replay</button>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
+  </header>
+  <main>
+    <p id="status" class="status" role="status" hidden></p>
+    <section id="replay" class="workspace" aria-label="Trajectory replay">
+      <aside class="rail panel">
+        <h2>Scenes</h2>
+        <div id="library-mode" class="library-mode" role="group" aria-label="Scene type">
+          <button id="recordings-mode" type="button" data-mode="recording" aria-pressed="true">Recordings</button>
+          <button type="button" data-mode="scenarios" aria-pressed="false">Scenarios</button>
+        </div>
+        <select id="site-filter" aria-label="Filter full recordings by site" hidden><option value="">All sites</option><option>A</option><option>B</option><option>C</option><option>D</option></select>
+        <div id="scenario-filters" class="scenario-filters" hidden>
+          <label>关系类别 / Relation<select id="scenario-relation"><option value="">全部 / All</option></select></label>
+          <label>Ego 类别<select id="scenario-ego"><option value="">全部 / All</option><option value="car">小汽车</option><option value="truck">卡车</option><option value="bus">公交车</option></select></label>
+          <label>交互对象类别 / Target<select id="scenario-target"><option value="">全部 / All</option></select></label>
+          <label>最多同时交互对象<select id="scenario-count"><option value="">全部 / All</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3+">3+</option></select></label>
+          <button id="scenario-reset" type="button">重置筛选 / Reset</button>
+          <p id="scenario-results" class="scenario-results"></p>
+        </div>
+        <div id="scenes" class="scene-list" aria-label="Recorded scenes"></div>
+        <div id="scenario-pages" class="scenario-pages" hidden><button id="scenario-prev" type="button">上一页</button><span id="scenario-page"></span><button id="scenario-next" type="button">下一页</button></div>
+        <details class="rail-section road-users">
+          <summary>类别显示 <span>Road users</span></summary>
+          <div id="classes" class="class-list"></div>
+        </details>
+      </aside>
+      <section class="stage panel" aria-label="Bird's-eye replay">
+        <div class="scene-heading">
+          <div>
+            <p id="scene-source" class="eyebrow">Scene</p>
+            <h1 id="scene-title">Trajectory replay</h1>
+          </div>
+          <span id="frame-meta" class="frame-meta">Loading…</span>
+        </div>
+        <div class="scene-options">
+          <fieldset aria-label="Map layers">
+            <label><input id="aerial-toggle" type="checkbox" checked> Aerial</label>
+            <label><input id="map-toggle" type="checkbox" checked> OpenDRIVE</label>
+            <label><input id="trails-toggle" type="checkbox" checked> Trails</label>
+            <label title="速度标签重叠时会自动隐藏部分标签；点击目标可查看具体速度。"><input id="speed-labels-toggle" type="checkbox" checked> Speed (km/h)</label>
+            <label id="ego-follow-label" hidden><input id="ego-follow" type="checkbox"> Follow ego</label>
+          </fieldset>
+          <button id="set-start" type="button" hidden>Set as start</button>
+          <a id="xodr-file" download hidden>Download XODR</a>
+        </div>
+        <div id="map-area" class="map-area">
+          <canvas id="base-map" aria-hidden="true"></canvas>
+          <canvas id="map" aria-label="Road users and trajectories in local metric coordinates"></canvas>
+          <div class="map-label"><strong>+Y ↑</strong><span>Local metres</span></div>
+          <div class="map-legend" aria-label="Road user colour legend"><strong>类别 / Categories</strong><div id="map-legend-items"></div></div>
+          <div class="zoom" aria-label="Map zoom">
+            <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+            <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+            <button id="fit" type="button">Fit</button>
+          </div>
+        </div>
+        <div class="controls">
+          <button id="play" class="primary" type="button">Play</button>
+          <button id="previous" type="button" aria-label="Previous frame">‹</button>
+          <button id="next" type="button" aria-label="Next frame">›</button>
+          <input id="timeline" type="range" aria-label="Replay timeline" min="0" max="1" value="0">
+          <output id="time" for="timeline">—</output>
+          <select id="speed" aria-label="Playback speed">
+            <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option><option value="1.5">1.5×</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option>
+          </select>
+        </div>
+        <p id="trail-key" class="trail-key"><span>History · 2 s</span><span>Recorded future · 2 s</span></p>
+      </section>
+      <aside class="detail panel">
+        <section id="scenario-flow" class="scenario-flow" hidden>
+          <div class="scenario-flow-heading"><h2>交互关系 / Interaction flow</h2><button id="scenario-undo" type="button" disabled>撤销上次筛选</button></div>
+          <p class="scenario-flow-note">线宽表示目标与关系组合数量。点击类别筛选，再次点击取消。<br>青色：Ego · 金色：当前匹配对象</p>
+          <div id="scenario-sankey" class="scenario-sankey"></div>
+        </section>
+        <details class="inspector-section" open>
+        <summary>场景信息 <span>Inspector</span></summary>
+        <dl id="frame-details"></dl>
+        <h3>Track</h3>
+        <div id="track-detail" class="track-detail">Select a road user in the map.</div>
+        <div id="ego-state-panel" hidden>
+          <h3>Ego state</h3>
+          <p id="ego-state" class="state-line"></p>
+        </div>
+        <h3>Active interactions</h3>
+        <div id="events" class="event-list"></div>
+        <section id="cruise-timeline" hidden aria-label="Cruise interaction intervals">
+          <h3>Interaction timeline</h3>
+          <div id="intervals"></div>
+        </section>
+        <p id="scene-description" class="note"></p>
+        </details>
+      </aside>
+    </section>
+    <section class="paper-view panel" id="paper" hidden aria-label="Paper source data">
+      <div class="paper-heading">
+        <div><p class="eyebrow">TRC manuscript · Step 29</p><h1>Paper data</h1></div>
+        <a href="../data/paper/SOURCES.md" target="_blank" rel="noopener">Source index</a>
+      </div>
+      <div id="inventory" class="inventory" aria-label="Four-site dataset counts"></div>
+      <section class="site-composition" aria-labelledby="composition-title">
+        <div>
+          <h2 id="composition-title">Mobile road users by site</h2>
+          <p class="note">Tracks travelling at least 2 m. Shares are within each site.</p>
+          <div class="composition-legend"><span>VRUs</span><span>Motor vehicles</span></div>
+        </div>
+        <ul id="composition"></ul>
+      </section>
+      <div class="paper-tools">
+        <label for="paper-file">Figure or table</label>
+        <select id="paper-file"></select>
+        <a id="paper-download" download hidden>Download CSV</a>
+      </div>
+      <p id="paper-note" class="note"></p>
+      <div id="paper-table" class="table-scroll" tabindex="0" aria-label="Source data preview"></div>
+    </section>
+  </main>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>
