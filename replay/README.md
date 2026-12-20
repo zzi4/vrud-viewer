@@ -1,23 +1,14 @@
 # VRUD 四场地轨迹与场景回放
 
-这是用于四场地轨迹与场景展示的**只读网页工具**。它支持四场地轨迹播放、类别图例、速度、OpenDRIVE 图层、交互场景筛选和可点击的桑基图；不修改原始数据。仓库内仅包含合成演示数据。真实轨迹、航拍底图和场景标注由 VRUD 数据提供方按授权范围单独提供，不在本仓库发布。
+这是用于四场地轨迹与场景展示的**只读网页工具**。它支持四场地轨迹播放、类别图例、速度、OpenDRIVE 图层、交互场景筛选和可点击的桑基图。仓库不附带回放数据。轨迹、航拍底图和场景标注可通过 [VRUD 申请页面](https://lab.autozyx.com/vrud.zh.html) 按授权范围获取。
 
-## 先查看合成示例
+## 读取授权的四场地轨迹
 
 需要 Python 3.9 及以上和现代浏览器。在仓库根目录执行：
 
 ```bash
-python3 replay/viewer/server.py
-```
-
-打开 <http://127.0.0.1:8765/viewer/>。这时显示的是**合成示例**，不是实测数据。退出服务按 `Ctrl+C`。
-
-## 读取授权的四场地轨迹
-
-在运行服务的 Python 环境中安装 PyArrow：
-
-```bash
 python3 -m pip install pyarrow
+mkdir -p replay/data/trajectories
 ```
 
 将获授权的轨迹 ZIP 放到下面的固定位置，或解压后按 `A/<录制名>/actors.parquet` 的形式放置。ZIP 名称需保留数据发布时的 `VRUD_trajectories_site_*.zip` 命名；C、D 场地可使用完整包或相应的分组包。
@@ -26,9 +17,7 @@ python3 -m pip install pyarrow
 vrud-viewer/replay/
 ├── viewer/
 └── data/
-    ├── examples/                       # 仓库附带的合成示例
     ├── real/
-    │   ├── manifest.json               # 仓库附带的合成示例索引
     │   ├── backgrounds/                # 可选：授权航拍底图及配准 JSON
     │   └── maps/                       # 可选：授权 OpenDRIVE 及网页几何 JSON
     ├── scenarios/                      # 可选：授权场景目录和关系区间
@@ -42,7 +31,9 @@ vrud-viewer/replay/
         └── ...                         # 其余 C、D 包
 ```
 
-启动后 **Recordings** 会自动发现轨迹，无需手工逐段转换。仅有轨迹 ZIP 时可播放轨迹；航拍底图、OpenDRIVE 的网页图层、论文数据和场景筛选分别需要上述对应的辅助文件。仅放置 `.xodr` 不会自动生成网页绘图所需的地图 JSON；请使用数据提供方提供的匹配版本。缺失场景目录时点击 Scenarios 会提示未安装。数据可以从 [VRUD 项目](https://github.com/zzi4/VRUD) 申请。
+运行 `python3 replay/viewer/server.py`，打开 <http://127.0.0.1:8765/viewer/>。**Recordings** 自动发现轨迹并播放已安装的记录。目录为空时，页面会提示如何放置数据。添加轨迹后刷新即可，也可用 **Open local replay** 打开本地 `vrud-preview/v1` JSON。按 `Ctrl+C` 停止服务。
+
+仅有轨迹 ZIP 时即可播放轨迹。航拍底图、OpenDRIVE 图层、论文数据和场景筛选分别需要上述对应的辅助文件。仅放置 `.xodr` 不会自动生成网页绘图所需的地图 JSON。缺失场景目录时点击 **Scenarios** 会提示未安装。
 
 ### 安装四场地地图和航拍底图
 

@@ -31,10 +31,5 @@ htmlcov/
 .env
 .env.local
 
-# Access-controlled data for the four-site replay (never commit these files).
-replay/data/trajectories/
-replay/data/scenarios/
-replay/data/paper/
-replay/data/real/backgrounds/
-replay/data/real/maps/
-replay/data/real/scenes/
+# Replay data is installed locally, separately from the viewer.
+replay/data/

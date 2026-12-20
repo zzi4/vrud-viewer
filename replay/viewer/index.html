@@ -26,7 +26,7 @@
       <aside class="rail panel">
         <h2>Scenes</h2>
         <div id="library-mode" class="library-mode" role="group" aria-label="Scene type">
-          <button id="recordings-mode" type="button" data-mode="recording" aria-pressed="true">Recordings</button>
+          <button id="recordings-mode" type="button" data-mode="full" aria-pressed="true">Recordings</button>
           <button type="button" data-mode="scenarios" aria-pressed="false">Scenarios</button>
         </div>
         <select id="site-filter" aria-label="Filter full recordings by site" hidden><option value="">All sites</option><option>A</option><option>B</option><option>C</option><option>D</option></select>
@@ -45,7 +45,7 @@
           <div id="classes" class="class-list"></div>
         </details>
       </aside>
-      <section class="stage panel" aria-label="Bird's-eye replay">
+      <section class="stage panel is-empty" id="stage" aria-label="Bird's-eye replay">
         <div class="scene-heading">
           <div>
             <p id="scene-source" class="eyebrow">Scene</p>
@@ -65,6 +65,11 @@
           <a id="xodr-file" download hidden>Download XODR</a>
         </div>
         <div id="map-area" class="map-area">
+          <div id="empty-replay" role="status" hidden>
+            <h2 id="empty-title"></h2>
+            <p id="empty-hint"></p>
+            <a id="data-access" href="https://lab.autozyx.com/vrud.zh.html" target="_blank" rel="noopener">申请数据 / Request access ↗</a>
+          </div>
           <canvas id="base-map" aria-hidden="true"></canvas>
           <canvas id="map" aria-label="Road users and trajectories in local metric coordinates"></canvas>
           <div class="map-label"><strong>+Y ↑</strong><span>Local metres</span></div>

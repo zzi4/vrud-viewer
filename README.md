@@ -2,7 +2,7 @@
 
 VRUD Viewer 是面向四场地 VRUD 轨迹数据的只读网页回放工具。它以鸟瞰图播放交通参与者轨迹，结合航拍底图和 OpenDRIVE 地图，支持从交互场景库中筛选、查看 Ego 与周围交通参与者的动态关系。
 
-本仓库提供工具代码和**合成演示数据**。真实轨迹、场景标注、航拍底图和地图辅助文件按数据授权范围单独提供，可通过 [VRUD 项目](https://github.com/zzi4/VRUD)申请。
+本仓库仅提供工具代码，不附带回放数据。请通过 [VRUD 申请页面](https://lab.autozyx.com/vrud.zh.html) 获取数据。轨迹、场景标注、航拍底图和地图辅助文件按授权范围单独提供。
 
 ## 功能
 
@@ -15,26 +15,22 @@ VRUD Viewer 是面向四场地 VRUD 轨迹数据的只读网页回放工具。�
 
 ## 快速开始
 
-需要 Python 3.9 及以上版本和现代浏览器。
+需要 Python 3.9 及以上版本和现代浏览器。先安装依赖并创建轨迹目录：
 
 ```bash
 git clone https://github.com/zzi4/vrud-viewer.git
 cd vrud-viewer
-python3 replay/viewer/server.py
-```
-
-在浏览器打开 [http://127.0.0.1:8765/viewer/](http://127.0.0.1:8765/viewer/)。首次启动展示的是仓库内的合成示例。终端按 `Ctrl+C` 停止服务。
-
-## 使用真实数据
-
-安装 PyArrow，并把获授权的轨迹压缩包放入 `replay/data/trajectories/`：
-
-```bash
 python3 -m pip install pyarrow
 mkdir -p replay/data/trajectories
 ```
 
-压缩包保留 `VRUD_trajectories_site_*.zip` 命名后，网页会自动发现记录；也可以把文件解压为 `replay/data/trajectories/A/<录制名>/actors.parquet` 等场地目录。
+将至少一个场地的 `VRUD_trajectories_site_*.zip` 放入 `replay/data/trajectories/`，保留文件名，无需解压。也可以使用解压后的目录，如 `replay/data/trajectories/A/<录制名>/actors.parquet`。然后启动服务：
+
+```bash
+python3 replay/viewer/server.py
+```
+
+打开 [http://127.0.0.1:8765/viewer/](http://127.0.0.1:8765/viewer/)。页面会播放已安装的录制记录，优先使用本浏览器中通过 **Set as start** 保存的记录。未找到轨迹时，页面会提示数据放置位置。添加文件后刷新即可，也可用 **Open local replay** 打开本地回放 JSON。按 `Ctrl+C` 停止服务。
 
 ### 安装 OpenDRIVE 地图和航拍底图
 

@@ -29,10 +29,10 @@ function updateStartButton() {
 }
 const relationColor = relation => /cross/i.test(relation) ? '#ffc174' : /oppos|oncoming/i.test(relation) ? '#e4baff' : '#91e0ff';
 const state = {
-    examples: [], scene: null, frame: 0, playing: false, selected: null,
+    recordings: [], catalogUnavailable: false, scene: null, frame: 0, playing: false, selected: null,
     hidden: new Set(), view: {zoom: 1, dx: 0, dy: 0}, request: 0, paperRequest: 0,
     bounds: null, dots: [], papers: null, animation: 0, cursor: 0,
-    baseKey: '', layers: null, mode: 'recording', loadController: null, scenarioCatalog: null, scenarioPage: 0,
+    baseKey: '', layers: null, mode: 'full', loadController: null, scenarioCatalog: null, scenarioPage: 0,
 };
 
 function element(tag, content, cssClass) {
@@ -125,11 +125,45 @@ function getBounds(scene) {
     return bounds;
 }
 
+function setStageEmpty(empty) {
+    byId('stage').classList.toggle('is-empty', empty);
+    byId('empty-replay').hidden = !empty;
+    for (const control of document.querySelectorAll('.controls :is(button, input, select), .scene-options fieldset')) {
+        control.disabled = empty;
+    }
+}
+
+function clearScene(title, hint, showAccess = false) {
+    state.request++;
+    state.loadController?.abort();
+    pause();
+    status();
+    state.scene = state.layers = state.selected = null;
+    state.dots = [];
+    setStageEmpty(true);
+    byId('empty-title').textContent = title;
+    byId('empty-hint').textContent = hint;
+    byId('data-access').hidden = !showAccess;
+    byId('scene-source').textContent = 'VRUD';
+    byId('scene-title').textContent = state.mode === 'scenarios' ? 'Scenarios' : 'Recordings';
+    byId('frame-meta').textContent = '';
+    timeline.min = timeline.value = 0;
+    timeline.max = 1;
+    byId('time').textContent = '—';
+    for (const id of ['frame-details', 'classes', 'events', 'scene-description', 'track-detail']) {
+        byId(id).replaceChildren();
+    }
+    for (const id of ['ego-state-panel', 'cruise-timeline', 'ego-follow-label', 'set-start', 'xodr-file']) {
+        byId(id).hidden = true;
+    }
+}
+
 function displayScene(input, localFile = false) {
     const scene = validateScene(input);
     byId('replay-tab').click();
     pause();
     state.scene = scene;
+    setStageEmpty(false);
     updateStartButton();
     state.layers = null;
     state.baseKey = '';
@@ -138,11 +172,9 @@ function displayScene(input, localFile = false) {
     state.hidden.clear();
     state.view = {zoom: 1, dx: 0, dy: 0};
     byId('scene-title').textContent = scene.title;
-    const sourceLabel = scene.source === 'recorded'
-        ? (scene.ego_id != null ? 'Recorded scenario' : 'Recorded trajectories')
-        : scene.source === 'synthetic' ? 'Synthetic replay' : 'Local replay';
-    const localLabel = localFile && scene.source === 'synthetic' ? ' · Local file' : '';
-    byId('scene-source').textContent = `Site ${scene.site || '–'} · ${sourceLabel}${localLabel}`;
+    const sourceLabel = localFile ? 'Local replay'
+        : scene.ego_id != null ? 'Recorded scenario' : 'Recorded trajectories';
+    byId('scene-source').textContent = `Site ${scene.site || '–'} · ${sourceLabel}`;
     byId('scene-description').textContent = scene.description || '';
     timeline.min = scene.start_frame;
     timeline.max = scene.end_frame;
@@ -221,21 +253,21 @@ function siteLayers(site) {
     return promise;
 }
 
-async function loadScene(example) {
+async function loadScene(entry) {
     const request = ++state.request;
     state.loadController?.abort();
     const controller = new AbortController();
     state.loadController = controller;
     pause();
     for (const button of byId('scenes').querySelectorAll('button')) {
-        button.setAttribute('aria-current', String(button.dataset.id === example.id));
+        button.setAttribute('aria-current', String(button.dataset.id === entry.id));
     }
-    status(`Loading ${example.title}…`);
+    status(`Loading ${entry.title}…`);
     try {
-        const scene = await resource(example.url, 'json', controller.signal);
+        const scene = await resource(entry.url, 'json', controller.signal);
         if (request !== state.request) return;
         status();
-        if (example.kind === 'scenario') {
+        if (entry.kind === 'scenario') {
             const filter = scenarioFilter();
             const targetClass = new Map(scene.tracks.map(track => [track.id, track.class_name]));
             const matchingEvent = scene.events.find(event =>
@@ -256,7 +288,7 @@ async function loadScene(example) {
         }
         if (request === state.request) play();
     } catch (error) {
-        if (request === state.request && error.name !== 'AbortError') status(error.message);
+        if (request === state.request && error.name !== 'AbortError') clearScene('无法打开回放', error.message);
     }
 }
 
@@ -296,9 +328,7 @@ function mapSurface(surface, project) {
 
 function drawBase(project, width, height, dpr, scale, cx, cy) {
     const aerial = byId('aerial-toggle').checked ? state.layers?.aerial : null;
-    const roadMap = byId('map-toggle').checked
-        ? state.layers?.map || state.scene.map
-        : state.scene.source === 'synthetic' ? state.scene.map : null;
+    const roadMap = byId('map-toggle').checked ? state.layers?.map || state.scene.map : null;
     const key = [state.scene.id, width, height, dpr, scale, cx, cy, state.view.dx, state.view.dy, Boolean(aerial), Boolean(roadMap)].join('|');
     if (key === state.baseKey) return;
     state.baseKey = key;
@@ -894,30 +924,37 @@ function renderLibrary(mode, openFirst) {
         button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     }
     const siteFilter = byId('site-filter');
-    siteFilter.hidden = !['full', 'scenarios'].includes(mode);
+    siteFilter.hidden = mode === 'full' && !state.recordings.length;
     byId('scenario-filters').hidden = mode !== 'scenarios';
     byId('scenario-pages').hidden = mode !== 'scenarios';
     byId('scenario-flow').hidden = mode !== 'scenarios';
     byId('replay').classList.toggle('scenario-layout', mode === 'scenarios');
     if (mode === 'scenarios') return renderScenarioLibrary(openFirst);
-    const examples = state.examples.filter(example => example.kind === mode && (siteFilter.hidden || !siteFilter.value || example.site === siteFilter.value));
-    if (mode === 'full') examples.sort((a, b) => a.site.localeCompare(b.site) || Number(b.title === preferredRecordings[b.site]) - Number(a.title === preferredRecordings[a.site]) || a.title.localeCompare(b.title));
+    const recordings = state.recordings.filter(entry => !siteFilter.value || entry.site === siteFilter.value);
     const list = byId('scenes');
     list.replaceChildren();
-    for (const example of examples) {
+    if (!recordings.length && openFirst) {
+        if (state.catalogUnavailable) {
+            clearScene('无法连接回放服务', '请在仓库根目录运行 python3 replay/viewer/server.py，然后打开 http://127.0.0.1:8765/viewer/。也可以使用 Open local replay 打开本地 JSON。');
+        } else if (state.recordings.length) {
+            clearScene(`Site ${siteFilter.value} 暂无轨迹`, '请选择其他场地，或添加该场地的轨迹包后刷新页面。');
+        } else {
+            clearScene('未找到轨迹数据', '将 VRUD_trajectories_site_*.zip 放入 replay/data/trajectories/ 后刷新页面，或使用 Open local replay 打开本地 JSON。', true);
+        }
+        return;
+    }
+    for (const entry of recordings) {
         const button = element('button');
         button.type = 'button';
-        button.dataset.id = example.id;
-        button.setAttribute('aria-current', String(state.scene?.id === example.id));
-        button.append(element('strong', `Site ${example.site}`), element('span', example.title));
-        button.addEventListener('click', () => loadScene(example));
+        button.dataset.id = entry.id;
+        button.setAttribute('aria-current', String(state.scene?.id === entry.id));
+        button.append(element('strong', `Site ${entry.site}`), element('span', entry.title));
+        button.addEventListener('click', () => loadScene(entry));
         list.append(button);
     }
-    if (openFirst && examples.length) {
-        const targetSite = siteFilter.value || state.scene?.site;
-        const preferred = examples.find(example => example.site === targetSite && example.title === preferredRecordings[targetSite]);
-        const sameSite = examples.find(example => example.site === targetSite);
-        return loadScene(preferred || sameSite || examples[0]);
+    if (openFirst) {
+        const site = siteFilter.value || state.scene?.site;
+        return loadScene(recordings.find(entry => entry.site === site) || recordings[0]);
     }
 }
 
@@ -1043,7 +1080,13 @@ async function renderScenarioLibrary(openFirst = false) {
                     const option = element('option', `${scenarioLabel(value)} · ${value.replaceAll('_', ' ')}`); option.value = value; byId(id).append(option);
                 }
             }
-        } catch (error) { if (state.mode === 'scenarios') status(`场景目录未安装或无法读取。请按 replay/README.md 放置授权数据。${error.message}`); return; }
+        } catch {
+            if (state.mode === 'scenarios') {
+                list.replaceChildren();
+                clearScene('场景目录未安装或无法读取', '请按 replay/README.md 放置匹配的场景标注，或切换到 Recordings 查看轨迹。');
+            }
+            return;
+        }
     }
     if (state.mode !== 'scenarios') return;
     const filter = scenarioFilter(), matching = filterScenarios(state.scenarioCatalog, filter);
@@ -1063,18 +1106,7 @@ async function renderScenarioLibrary(openFirst = false) {
     }
     drawScenarioFlow(matching, filter);
     if (openFirst && matching.length) list.querySelector('button')?.click();
-    else if (openFirst && !matching.length) {
-        state.request++; state.loadController?.abort(); pause(); state.scene = null; state.layers = null;
-        context.clearRect(0, 0, canvas.width, canvas.height); baseContext.clearRect(0, 0, baseCanvas.width, baseCanvas.height);
-        byId('scene-title').textContent = '没有符合条件的场景';
-        byId('frame-details').replaceChildren();
-        byId('track-detail').textContent = 'Select a road user in the map.';
-        byId('events').replaceChildren();
-        byId('ego-state-panel').hidden = true;
-        byId('cruise-timeline').hidden = true;
-        byId('scene-description').textContent = '';
-        status('没有符合条件的场景，请调整筛选条件。');
-    }
+    else if (openFirst) clearScene('没有符合条件的场景', '请调整筛选条件。');
 }
 for (const id of ['scenario-relation', 'scenario-ego', 'scenario-target', 'scenario-count']) {
     byId(id).addEventListener('change', () => {trackScenarioChange(); state.scenarioPage = 0; renderScenarioLibrary(true);});
@@ -1113,22 +1145,17 @@ byId('set-start').addEventListener('click', () => {
     } catch (_) { status('Could not save this browser preference.'); }
 });
 try {
-    const index = await resource(`${realUrl}manifest.json`, 'json');
-    if (index.schema !== 'vrud-preview-index/v1' || !index.examples?.length) throw new Error('No recorded scenes were listed.');
-    state.examples = index.examples.map(example => ({...example, url: `${realUrl}${example.file}`}));
-    try {
-        const full = await resource('/api/recordings', 'json');
-        if (full.recordings?.length) {
-            state.examples.push(...full.recordings);
-            byId('recordings-mode').dataset.mode = 'full';
-        }
-    } catch (_) { /* Static hosting still provides the bundled excerpts. */ }
-    const mode = byId('recordings-mode').dataset.mode;
-    const saved = state.examples.find(example => example.kind === 'full' && example.id === storedStart());
-    if (mode === 'full') byId('site-filter').value = saved?.site || 'A';
-    await renderLibrary(mode, false);
-    const initial = saved || state.examples.find(example => example.kind === mode && example.title === preferredRecordings.A) || state.examples.find(example => example.kind === mode);
-    if (initial && state.request === 0) await loadScene(initial);
-} catch (error) {
-    status(error.message);
+    const {recordings} = await resource('/api/recordings', 'json');
+    state.recordings = recordings.sort((a, b) => a.site.localeCompare(b.site)
+        || Number(b.title === preferredRecordings[b.site]) - Number(a.title === preferredRecordings[a.site])
+        || a.title.localeCompare(b.title));
+} catch {
+    state.catalogUnavailable = true;
+}
+if (state.mode === 'full') {
+    const start = storedStart();
+    const saved = state.recordings.find(entry => entry.id === start);
+    byId('site-filter').value = saved?.site || state.recordings[0]?.site || '';
+    renderLibrary('full', !saved && state.request === 0);
+    if (saved && state.request === 0) loadScene(saved);
 }
